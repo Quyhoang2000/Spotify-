@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Music V8 - Apple Style - Nextor</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root {
+            --font-main: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            --glass-bg: rgba(255, 255, 255, 0.1);
+            --bg-fallback: linear-gradient(180deg, #2c3e50, #000000);
+        }
+
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            overflow: hidden; display: flex; justify-content: center; align-items: center;
+            background: #000;
+        }
+
+        /* Nền Media */
+        #mediaCanvas {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1; background: var(--bg-fallback);
+        }
+        #bgImg, #bgVid {
+            width: 100%; height: 100%; object-fit: cover;
+            filter: brightness(0.4) blur(10px); transform: scale(1.1);
+        }
+
+        /* Card Player Ngang */
+        .player-card {
+            display: flex; align-items: center;
+            width: 550px; padding: 30px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(25px); -webkit-backdrop-filter: blur(25px);
+            border-radius: 32px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 40px 100px rgba(0,0,0,0.8);
+            position: relative;
+            animation: sway 8s ease-in-out infinite;
+        }
+
+        @keyframes sway {
+            0%, 100% { transform: translateY(0) rotate(0deg); }
+            50% { transform: translateY(-12px) rotate(0.3deg); }
+        }
+
+        /* Logo bên trái */
+        .logo-wrap {
+            width: 140px; height: 140px; border-radius: 24px; overflow: hidden;
+            margin-right: 30px; flex-shrink: 0; box-shadow: 0 15px 35px rgba(0,0,0,0.5);
+        }
+        #musicLogo { width: 100%; height: 100%; object-fit: cover; background: #222; }
+
+        /* Thông tin & Điều khiển bên phải */
+        .main-content { flex-grow: 1; color: #fff; font-family: var(--font-main); }
+        .song-info { margin-bottom: 20px; }
+        .song-info h1 { margin: 0; font-size: 1.6rem; letter-spacing: -0.5px; }
+        .song-info p { margin: 4px 0 0; font-size: 1.1rem; opacity: 0.6; font-weight: 300; }
+
+        /* Thanh Progress giống ảnh mẫu */
+        .progress-block { margin-bottom: 25px; }
+        .bar-container { width: 100%; height: 4px; background: rgba(255,255,255,0.2); border-radius: 2px; position: relative; cursor: pointer; }
+        #barActive { width: 0%; height: 100%; background: #fff; border-radius: 2px; position: relative; }
+        #barActive::after {
+            content: ''; position: absolute; right: -6px; top: -5px;
+            width: 14px; height: 14px; background: #fff; border-radius: 50%;
+            box-shadow: 0 0 10px rgba(0,0,0,0.5);
+        }
+        .time-text { display: flex; justify-content: space-between; font-size: 0.8rem; margin-top: 8px; opacity: 0.7; font-family: monospace; }
+
+        /* Dàn nút Controls theo ảnh mẫu */
+        .control-grid {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 0 5px;
+        }
+        .control-grid i { cursor: pointer; transition: 0.2s; font-size: 1.2rem; opacity: 0.8; }
+        .control-grid i:hover { opacity: 1; transform: scale(1.1); }
+        .btn-play-wrap {
+            width: 55px; height: 55px; background: #fff; color: #000;
+            border-radius: 50%; display: flex; justify-content: center; align-items: center;
+            font-size: 1.4rem !important; opacity: 1 !important;
+        }
+
+        /* Nút Cre để bật Menu */
+        .cre-button {
+            position: absolute; bottom: 12px; right: 25px;
+            font-size: 0.75rem; color: rgba(255,255,255,0.25);
+            cursor: pointer; letter-spacing: 1px;
+        }
+        .cre-button:hover { color: #fff; }
+
+        /* Modals */
+        .modal {
+            display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: rgba(255,255,255,0.98); padding: 30px; border-radius: 24px;
+            width: 340px; z-index: 1000; box-shadow: 0 0 60px rgba(0,0,0,0.6); font-family: sans-serif;
+        }
+        .modal h3 { margin: 0 0 20px 0; text-align: center; color: #000; }
+        .field { margin-bottom: 15px; }
+        .field label { display: block; font-size: 0.7rem; color: #666; margin-bottom: 5px; text-transform: uppercase; }
+        .field input { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 12px; box-sizing: border-box; }
+        .btn-box { display: flex; gap: 10px; margin-top: 25px; }
+        .btn-p { background: #000; color: #fff; flex: 1; border: none; padding: 14px; border-radius: 12px; font-weight: 600; cursor: pointer; }
+        .btn-s { background: #f0f0f0; color: #333; flex: 1; border: none; padding: 14px; border-radius: 12px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<audio id="playerAudio"></audio>
+<video id="playerVideo" style="display:none;"></video>
+
+<div id="mediaCanvas">
+    <img id="bgImg" src="https://picsum.photos/1080/1920?blur=10">
+    <video id="bgVid" loop muted style="display:none;"></video>
+</div>
+
+<div class="player-card">
+    <div class="logo-wrap">
+        <img id="musicLogo" src="https://picsum.photos/400">
+    </div>
+
+    <div class="main-content">
+        <div class="song-info">
+            <h1 id="viewTitle">Chưa có tiêu đề</h1>
+            <p id="viewArtist">Nghệ sĩ</p>
+        </div>
+
+        <div class="progress-block">
+            <div class="bar-container" onclick="seek(event)">
+                <div id="barActive"></div>
+            </div>
+            <div class="time-text">
+                <span id="timeNow">0:00</span>
+                <span id="timeTotal">0:00</span>
+            </div>
+        </div>
+
+        <div class="control-grid">
+            <i class="fas fa-random" title="Shuffle"></i>
+            <i class="fas fa-step-backward" title="Prev"></i>
+            <div class="btn-play-wrap" id="playToggle">
+                <i class="fas fa-play" style="margin-left: 3px;" id="playIcon"></i>
+            </div>
+            <i class="fas fa-step-forward" title="Next"></i>
+            <i class="fas fa-redo-alt" title="Repeat"></i>
+        </div>
+    </div>
+
+    <div class="cre-button" onclick="openMenu(1)">cre:@nextorxfxy</div>
+</div>
+
+<div id="menuSet" class="modal">
+    <h3>TÙY CHỈNH</h3>
+    <div class="field">
+        <input type="text" id="inTitle" placeholder="Tên bài hát">
+    </div>
+    <div class="field">
+        <input type="text" id="inArtist" placeholder="Tên nghệ sĩ">
+    </div>
+    <div class="field">
+        <label>Chọn Nhạc/Phim (MP3, MP4...)</label>
+        <input type="file" id="fileMusic" accept="audio/*,video/*">
+    </div>
+    <div class="field">
+        <label>Chọn Nền (Ảnh/Video)</label>
+        <input type="file" id="fileBg" accept="image/*,video/*">
+    </div>
+    <div class="field">
+        <label>Chọn Logo</label>
+        <input type="file" id="fileLogo" accept="image/*">
+    </div>
+    <div class="btn-box">
+        <button class="btn-s" onclick="openMenu(3)">Thoát</button>
+        <button class="btn-p" onclick="openMenu(2)">Lưu lại</button>
+    </div>
+</div>
+
+<div id="menuSave" class="modal">
+    <h3 style="font-size:1rem;">Áp dụng các thay đổi?</h3>
+    <div class="btn-box">
+        <button class="btn-s" onclick="closeModals()">Hủy</button>
+        <button class="btn-p" onclick="saveChanges()">Xác nhận</button>
+    </div>
+</div>
+
+<div id="menuExit" class="modal">
+    <h3 style="font-size:1rem;">Thoát mà không lưu?</h3>
+    <div class="btn-box">
+        <button class="btn-s" onclick="closeModals()">Ở lại</button>
+        <button class="btn-p" onclick="closeModals()">Thoát ngay</button>
+    </div>
+</div>
+
+<script>
+    let currentActive = document.getElementById('playerAudio');
+    const playToggle = document.getElementById('playToggle');
+    const playIcon = document.getElementById('playIcon');
+    const barActive = document.getElementById('barActive');
+    const timeNow = document.getElementById('timeNow');
+    const timeTotal = document.getElementById('timeTotal');
+
+    function openMenu(id) {
+        closeModals();
+        if(id === 1) document.getElementById('menuSet').style.display = 'block';
+        if(id === 2) document.getElementById('menuSave').style.display = 'block';
+        if(id === 3) document.getElementById('menuExit').style.display = 'block';
+    }
+
+    function closeModals() {
+        document.querySelectorAll('.modal').forEach(m => m.style.display = 'none');
+    }
+
+    function formatTime(s) {
+        if(isNaN(s)) return "0:00";
+        let m = Math.floor(s / 60);
+        let sec = Math.floor(s % 60);
+        return m + ":" + (sec < 10 ? "0" + sec : sec);
+    }
+
+    function saveChanges() {
+        const t = document.getElementById('inTitle').value;
+        const a = document.getElementById('inArtist').value;
+        if(t) document.getElementById('viewTitle').innerText = t;
+        if(a) document.getElementById('viewArtist').innerText = a;
+
+        // Xử lý File Nhạc/Video
+        const musicFile = document.getElementById('fileMusic').files[0];
+        if(musicFile) {
+            const url = URL.createObjectURL(musicFile);
+            currentActive.pause();
+            currentActive = (musicFile.type.includes('video')) ? document.getElementById('playerVideo') : document.getElementById('playerAudio');
+            currentActive.src = url;
+            currentActive.load();
+        }
+
+        // Xử lý Nền
+        const bgFile = document.getElementById('fileBg').files[0];
+        if(bgFile) {
+            const url = URL.createObjectURL(bgFile);
+            if(bgFile.type.includes('video')) {
+                const v = document.getElementById('bgVid');
+                v.src = url; v.style.display = 'block'; v.play();
+                document.getElementById('bgImg').style.display = 'none';
+            } else {
+                const i = document.getElementById('bgImg');
+                i.src = url; i.style.display = 'block';
+                document.getElementById('bgVid').style.display = 'none';
+            }
+        }
+
+        // Xử lý Logo
+        const logoFile = document.getElementById('fileLogo').files[0];
+        if(logoFile) document.getElementById('musicLogo').src = URL.createObjectURL(logoFile);
+
+        closeModals();
+        resetUI();
+    }
+
+    function resetUI() {
+        playIcon.className = 'fas fa-play';
+        barActive.style.width = '0%';
+        timeNow.innerText = "0:00";
+    }
+
+    playToggle.onclick = function() {
+        if(!currentActive.src) return alert("Vui lòng vào Menu chọn tệp âm thanh/video!");
+        if(currentActive.paused) {
+            currentActive.play();
+            playIcon.className = 'fas fa-pause';
+        } else {
+            currentActive.pause();
+            playIcon.className = 'fas fa-play';
+        }
+    };
+
+    setInterval(() => {
+        if(!currentActive.paused) {
+            const pct = (currentActive.currentTime / currentActive.duration) * 100;
+            barActive.style.width = pct + "%";
+            timeNow.innerText = formatTime(currentActive.currentTime);
+            timeTotal.innerText = formatTime(currentActive.duration);
+        }
+    }, 500);
+
+    function seek(e) {
+        const bar = document.querySelector('.bar-container');
+        const pct = e.offsetX / bar.offsetWidth;
+        currentActive.currentTime = pct * currentActive.duration;
+    }
+</script>
+
+</body>
+</html>
